@@ -1,0 +1,3 @@
+market,source,method,confidence,count,sum,mean,min,max
+FCR,SEPS/Damas monthly PpS overview,recognized_capacity_price_formula,higher_after_source_validation,31,13346.694,430.539,413.318,431.857
+aFRR_Capacity,SEPS/Damas monthly PpS overview,recognized_capacity_price_formula,higher_after_source_validation,31,7775.927,250.836,241.606,254.035

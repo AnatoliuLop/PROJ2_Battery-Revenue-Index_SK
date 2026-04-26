@@ -7,4 +7,5 @@
 *.xml
 **/results
 **/marketdata
+.venv/
 site/

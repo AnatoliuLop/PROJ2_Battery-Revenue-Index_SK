@@ -1,0 +1,4 @@
+market,source,method,confidence,count,sum,mean,min,max
+DA,OKTE,lp_perfect_foresight,benchmark,6,681.747,113.624,25.989,170.416
+IDA1,OKTE,lp_perfect_foresight,benchmark,6,1254.631,209.105,94.851,336.475
+IMB,OKTE,lp_perfect_foresight,experimental,6,2395.183,399.197,302.956,480.057

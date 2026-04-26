@@ -46,10 +46,20 @@ def create_index(day, resolution):
 
     datetime_index = pd.DatetimeIndex(index)
 
-    # make it berlin timezone
-    datetime_index = datetime_index.tz_localize("Europe/Berlin")
+    datetime_index = localize_index(datetime_index)
 
     return datetime_index
+
+
+def localize_index(index):
+    return index.tz_localize(
+        "Europe/Berlin", nonexistent="shift_forward", ambiguous="infer"
+    )
+
+
+def localize_results_index(df):
+    df.index = localize_index(df.index)
+    return df
 
 
 def compare_blocks(day, afrr=None, fcr=None):
@@ -151,7 +161,7 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
     results_df_day = pd.DataFrame(columns=market_list, index=timestamp_of_15min)
     
     #turn index in ttz aware for europe
-    results_df_day.index = results_df_day.index.tz_localize('Europe/Berlin')
+    results_df_day = localize_results_index(results_df_day)
                 
     for market in market_list:
         try:
@@ -171,20 +181,16 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
                     )
                 )
 
-                # Extend the DataFrame to 15-minute resolution
-                results = results.reindex(timestamp_of_15min)
-
-                # Interpolate SOC values linearly between hourly SOC values
-                results["soc"] = results["soc"].interpolate(method="linear")
-
-                # Fill missing values for other columns using forward fill
-                results = results.ffill()
-
-                # fill with missing 3 values
-                results = results.reindex(timestamp_of_15min, method="ffill")
-
-                # divide the revnue by 4 to adjust now to quarter hour revenues
-                results["revenue"] = results["revenue"] / 4
+                if market_config["DA"]["t_delivery"] == 1:
+                    # Hourly DA files are expanded to the common 15-minute result index.
+                    results = results.reindex(timestamp_of_15min)
+                    results["soc"] = results["soc"].interpolate(method="linear")
+                    results = results.ffill()
+                    results = results.reindex(timestamp_of_15min, method="ffill")
+                    results["revenue"] = results["revenue"] / 4
+                else:
+                    # Modern OKTE DAM data is already published in 15-minute MTUs.
+                    results = results.reindex(timestamp_of_15min).ffill()
 
                 results_df_day = pd.DataFrame()
                 timestamp_of_15min = pd.date_range(
@@ -195,7 +201,7 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
                 )
 
                 # turn index in ttz aware for europe
-                results_df_day.index = results_df_day.index.tz_localize("Europe/Berlin")
+                results_df_day = localize_results_index(results_df_day)
 
                 results_df_day["SOC"] = results["soc"].values
                 results_df_day["DA"] = (
@@ -252,7 +258,7 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
                 )
 
                 # turn index in ttz aware for europe
-                results_df_day.index = results_df_day.index.tz_localize("Europe/Berlin")
+                results_df_day = localize_results_index(results_df_day)
 
                 results_df_day["SOC"] = results["soc"].values
                 results_df_day["ID1"] = (
@@ -306,7 +312,7 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
                 )
 
                 # turn index in ttz aware for europe
-                results_df_day.index = results_df_day.index.tz_localize("Europe/Berlin")
+                results_df_day = localize_results_index(results_df_day)
 
                 results_df_day["SOC"] = results["soc"].values
                 results_df_day["IDA1"] = (
@@ -351,7 +357,7 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
                 )
 
                 # turn index in ttz aware for europe
-                results_df_day.index = results_df_day.index.tz_localize("Europe/Berlin")
+                results_df_day = localize_results_index(results_df_day)
 
                 # fcr_prices = get_fcr_prices(rf'marketdata\fcr_{day}.xlsx')
                 raw_data_path = "marketdata"
@@ -465,7 +471,7 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
                 )
 
                 # turn index in ttz aware for europe
-                results_df_day.index = results_df_day.index.tz_localize("Europe/Berlin")
+                results_df_day = localize_results_index(results_df_day)
 
                 RI_config = market_config["IDC"]
                 start_of_day = pd.Timestamp(day + " 00:00")
@@ -567,7 +573,7 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
                 results_df_day = pd.DataFrame(
                     columns=["IMB", "SOC"], index=timestamp_of_15min
                 )
-                results_df_day.index = results_df_day.index.tz_localize("Europe/Berlin")
+                results_df_day = localize_results_index(results_df_day)
 
                 results_df_day["SOC"] = results["soc"].values
                 results_df_day["IMB"] = (
@@ -782,6 +788,65 @@ def process_day(day, battery_config, market_config, result_folder_path, market_l
                 except Exception as e:
                     print(f"Error in day {day}: {e}")
                     traceback.print_exc()
+            
+            elif market == "aFRR Capacity":
+                db = DBConnector()
+                afrr = aFRRmarket(
+                    day,
+                    market_config["aFRR Capacity"],
+                    market_config.get(
+                        "aFRR Energy",
+                        {"cycle_share": 0, "power_share": 0, "capture_rate": 0},
+                    ),
+                    battery_config,
+                    db,
+                )
+
+                results_df_day = pd.DataFrame()
+                timestamp_of_15min = pd.date_range(
+                    start=day + " 00:00", periods=96, freq="15min"
+                )
+                results_df_day = pd.DataFrame(
+                    columns=["aFRR Capacity", "SOC"], index=timestamp_of_15min
+                )
+                results_df_day = localize_results_index(results_df_day)
+
+                for block in range(6):
+                    start_pos = block * 16
+                    end_pos = min((block + 1) * 16, len(results_df_day))
+                    results_df_day.iloc[
+                        start_pos:end_pos,
+                        results_df_day.columns.get_loc("aFRR Capacity"),
+                    ] = (
+                        afrr.capacity_revenue[block]
+                        / 16
+                        * market_config["aFRR Capacity"]["capture_rate"]
+                    )
+                results_df_day["SOC"] = 0.5
+
+                market_results = {}
+                results_df_day.index = results_df_day.index.astype(str)
+                for column in results_df_day.columns:
+                    market_results[column] = results_df_day[column].to_dict()
+
+                daily_results = pd.DataFrame(
+                    index=["aFRR_Capacity", "Total"],
+                    columns=["daily_revenue"],
+                    data=0,
+                )
+                daily_results.loc["aFRR_Capacity"] = results_df_day["aFRR Capacity"].sum()
+                daily_results.loc["Total"] = daily_results.sum()
+
+                combined_data = {
+                    "results": daily_results.to_dict(),
+                    "battery_config": battery_config,
+                    "market_config": market_config,
+                    "market_results": market_results,
+                }
+                filename = f"{day}_results_aFRR_Capacity.json"
+                full_path = os.path.join(result_folder_path, filename)
+                with open(full_path, "w") as f:
+                    json.dump(combined_data, f, indent=4, default=str)
                           
          
         except Exception as e:

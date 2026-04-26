@@ -1,0 +1,7 @@
+market,source,method,confidence,count,sum,mean,min,max
+DA,OKTE,lp_perfect_foresight,benchmark,31,5372.341,173.301,99.896,300.001
+FCR,SEPS/Damas,capacity_formula,higher,31,16647.904,537.029,536.96,537.216
+IDA1,OKTE,lp_perfect_foresight,benchmark,31,5132.512,165.565,98.008,265.627
+IDM,OKTE,lp_perfect_foresight,benchmark,31,5073.242,163.653,77.709,266.441
+IMB,OKTE,lp_perfect_foresight,experimental,31,8150.678,262.925,135.18,443.431
+aFRR_Capacity,SEPS/Damas,capacity_formula,higher,31,7706.265,248.589,220.368,264.637
